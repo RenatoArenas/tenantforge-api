@@ -1,0 +1,1090 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "TenantForge API",
+    "description": "Colección viva de TenantForge. Una sola collection para todas las fases.\n\nImportar también `TenantForge.local.postman_environment.json`.\n\nOrden sugerido: Health → Auth → Smoke → Tenant → Platform → Session (logout y rate limit al final; el rate limit bloquea la IP 60s).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000" },
+    { "key": "accessToken", "value": "" },
+    { "key": "spikeToken", "value": "" },
+    { "key": "ownerToken", "value": "" },
+    { "key": "multiToken", "value": "" },
+    { "key": "platformToken", "value": "" },
+    { "key": "tid", "value": "demo" },
+    { "key": "email", "value": "spike@tenantforge.test" },
+    { "key": "password", "value": "Password1!" },
+    { "key": "caseId", "value": "" },
+    { "key": "agentAcmeUserId", "value": "" },
+    { "key": "impersonationToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Body status ok', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('ok');",
+                  "  pm.expect(body.checks.postgres).to.eql('ok');",
+                  "  pm.expect(body.checks.redis).to.eql('ok');",
+                  "});",
+                  "pm.test('X-Request-Id presente', function () {",
+                  "  pm.expect(pm.response.headers.get('X-Request-Id')).to.be.ok;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/health",
+            "description": "QA-0-002 / QA-1-010 — Postgres + Redis ok."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST Login (spike demo)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('tid demo', function () { pm.expect(body.tid).to.eql('demo'); });",
+                  "pm.collectionVariables.set('accessToken', body.access_token);",
+                  "pm.collectionVariables.set('spikeToken', body.access_token);",
+                  "pm.collectionVariables.set('tid', body.tid);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "Canario. Una membresía → JWT con tid demo. El body ya no manda tid."
+          }
+        },
+        {
+          "name": "POST Login (platform admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('tid null y platform', function () {",
+                  "  pm.expect(body.tid).to.eql(null);",
+                  "  pm.expect(body.is_platform_admin).to.eql(true);",
+                  "});",
+                  "pm.collectionVariables.set('platformToken', body.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@tenantforge.test\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "QA-1-001."
+          }
+        },
+        {
+          "name": "POST Login (owner acme)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('tid acme', function () { pm.expect(body.tid).to.eql('acme'); });",
+                  "pm.collectionVariables.set('ownerToken', body.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@acme.test\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "QA-1-002."
+          }
+        },
+        {
+          "name": "GET Me (owner acme)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('profile y tid', function () {",
+                  "  pm.expect(body.tid).to.eql('acme');",
+                  "  pm.expect(body.profile.display_name).to.eql('Acme Owner');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/me",
+            "description": "QA-1-004. Correr después de Login owner acme."
+          }
+        },
+        {
+          "name": "POST Login (multi)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('tid null y dos memberships', function () {",
+                  "  pm.expect(body.tid).to.eql(null);",
+                  "  pm.expect(body.memberships).to.have.lengthOf(2);",
+                  "});",
+                  "pm.collectionVariables.set('multiToken', body.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"multi@tenantforge.test\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "QA-1-003."
+          }
+        },
+        {
+          "name": "POST Login (credenciales inválidas)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('mensaje genérico', function () {",
+                  "  pm.expect(pm.response.json().message).to.eql('Invalid credentials.');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@acme.test\",\n  \"password\": \"wrong-password\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "QA-1-020."
+          }
+        },
+        {
+          "name": "POST Login (usuario inactivo)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('mismo mensaje', function () {",
+                  "  pm.expect(pm.response.json().message).to.eql('Invalid credentials.');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"inactive@acme.test\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "QA-1-021."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Smoke",
+      "item": [
+        {
+          "name": "GET Smoke (JWT + X-Tenant OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('smoke ok demo', function () {",
+                  "  pm.expect(body.message).to.eql('smoke ok');",
+                  "  pm.expect(body.tid).to.eql('demo');",
+                  "  pm.expect(body.tenant_initialized).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{spikeToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "demo" }
+            ],
+            "url": "{{baseUrl}}/api/v1/smoke",
+            "description": "QA-0-004. Requiere Login spike."
+          }
+        },
+        {
+          "name": "GET Smoke (sin JWT → 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('code unauthenticated', function () { pm.expect(pm.response.json().code).to.eql('unauthenticated'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "demo" }
+            ],
+            "url": "{{baseUrl}}/api/v1/smoke",
+            "description": "QA-0-005."
+          }
+        },
+        {
+          "name": "GET Smoke (mismatch X-Tenant → 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('code tenant_mismatch', function () { pm.expect(pm.response.json().code).to.eql('tenant_mismatch'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "globex" }
+            ],
+            "url": "{{baseUrl}}/api/v1/smoke",
+            "description": "QA-1-022. Token owner acme + header globex."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tenant",
+      "item": [
+        {
+          "name": "POST Switch (multi → acme)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('tid acme', function () { pm.expect(pm.response.json().tid).to.eql('acme'); });",
+                  "pm.collectionVariables.set('multiToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{multiToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"slug\": \"acme\"\n}" },
+            "url": "{{baseUrl}}/api/v1/tenants/switch",
+            "description": "QA-1-005. Requiere Login multi. Guarda el token nuevo en multiToken."
+          }
+        },
+        {
+          "name": "POST Switch (multi → globex)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('tid globex', function () { pm.expect(pm.response.json().tid).to.eql('globex'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{multiToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"slug\": \"globex\"\n}" },
+            "url": "{{baseUrl}}/api/v1/tenants/switch",
+            "description": "QA-1-006."
+          }
+        },
+        {
+          "name": "POST Switch (sin membresía → 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('forbidden', function () { pm.expect(pm.response.json().code).to.eql('forbidden'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"slug\": \"globex\"\n}" },
+            "url": "{{baseUrl}}/api/v1/tenants/switch",
+            "description": "QA-1-023. Owner acme no pertenece a globex."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Platform",
+      "item": [
+        {
+          "name": "POST Tenants (owner → 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('forbidden', function () { pm.expect(pm.response.json().code).to.eql('forbidden'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"New Co\",\n  \"slug\": \"newco\",\n  \"owner_email\": \"owner@newco.test\"\n}" },
+            "url": "{{baseUrl}}/api/v1/platform/tenants",
+            "description": "QA-1-024."
+          }
+        },
+        {
+          "name": "POST Tenants (newco → 202)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 202', function () { pm.response.to.have.status(202); });",
+                  "const body = pm.response.json();",
+                  "pm.test('slug newco', function () { pm.expect(body.slug).to.eql('newco'); });",
+                  "pm.collectionVariables.set('newcoId', body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"New Co\",\n  \"slug\": \"newco\",\n  \"owner_email\": \"owner@newco.test\"\n}" },
+            "url": "{{baseUrl}}/api/v1/platform/tenants",
+            "description": "QA-1-007. 202. Luego GET hasta status ready. Password del owner nuevo: Password1!."
+          }
+        },
+        {
+          "name": "GET Tenants",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const row = pm.response.json().data.find((t) => t.slug === 'newco');",
+                  "pm.test('newco presente', function () { pm.expect(row).to.be.ok; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/platform/tenants",
+            "description": "Repetir hasta que newco.status sea ready."
+          }
+        },
+        {
+          "name": "GET Tenants filter status=ready + q",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('meta present', function () { pm.expect(pm.response.json().meta.total).to.be.a('number'); });",
+                  "pm.test('all ready', function () {",
+                  "  pm.response.json().data.forEach((t) => pm.expect(t.status).to.eql('ready'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/platform/tenants?status=ready,suspended&sort=slug&per_page=20",
+            "description": "QA-2-015 platform tenants multi status IN + sort/page."
+          }
+        },
+        {
+          "name": "POST Tenants (slug inválido → 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', function () { pm.response.to.have.status(422); });",
+                  "pm.test('validation_error', function () { pm.expect(pm.response.json().code).to.eql('validation_error'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Bad\",\n  \"slug\": \"Bad_Slug\",\n  \"owner_email\": \"bad@tenantforge.test\"\n}" },
+            "url": "{{baseUrl}}/api/v1/platform/tenants",
+            "description": "QA-1-025."
+          }
+        },
+        {
+          "name": "POST Tenants (slug duplicado → 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', function () { pm.response.to.have.status(422); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Acme otra vez\",\n  \"slug\": \"acme\",\n  \"owner_email\": \"owner@acme.test\"\n}" },
+            "url": "{{baseUrl}}/api/v1/platform/tenants",
+            "description": "QA-1-026."
+          }
+        },
+        {
+          "name": "POST Retry (acme ready → 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', function () { pm.response.to.have.status(422); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/platform/tenants/acme/retry-provision",
+            "description": "Retry solo desde failed. Para el feliz, ver qa/PHASE-1.md (QA-1-031)."
+          }
+        },
+        {
+          "name": "POST Suspend (acme)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('suspended', function () { pm.expect(pm.response.json().status).to.eql('suspended'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/platform/tenants/acme/suspend",
+            "description": "QA-1-029 paso 1. Deja acme inutilizable hasta re-seed. Correr al final."
+          }
+        },
+        {
+          "name": "GET Smoke (acme suspended → 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('tenant_not_ready', function () { pm.expect(pm.response.json().code).to.eql('tenant_not_ready'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "acme" }
+            ],
+            "url": "{{baseUrl}}/api/v1/smoke",
+            "description": "QA-1-029 paso 2. Después de Suspend acme. El token de owner sigue teniendo tid acme."
+          }
+        },
+        {
+          "name": "GET Usage (acme)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('cases >= 3', function () { pm.expect(pm.response.json().cases).to.be.at.least(3); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/platform/tenants/acme/usage",
+            "description": "QA-2-043. Correr antes de Suspend acme."
+          }
+        },
+        {
+          "name": "GET Platform tenant members (acme)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('has members', function () { pm.expect(body.data.length).to.be.above(0); });",
+                  "const agent = (body.data || []).find((m) => m.email === 'agent@acme.test');",
+                  "if (agent) { pm.collectionVariables.set('agentAcmeUserId', agent.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/platform/tenants/acme/members",
+            "description": "Lista miembros landlord para impersonate picker."
+          }
+        },
+        {
+          "name": "POST Impersonate (agent acme)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('tid e imp_by', function () {",
+                  "  pm.expect(body.tid).to.eql('acme');",
+                  "  pm.expect(body.imp_by).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.collectionVariables.set('impersonationToken', body.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"acme\",\n  \"user_id\": \"{{agentAcmeUserId}}\",\n  \"reason\": \"support ticket 99\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/platform/impersonate",
+            "description": "QA-2-030. Primero GET Platform tenant members (acme) o Login agent. Stop al final."
+          }
+        },
+        {
+          "name": "POST Impersonate stop",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{platformToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"access_token\": \"{{impersonationToken}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/platform/impersonate/stop",
+            "description": "QA-2-032."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cases",
+      "item": [
+        {
+          "name": "POST Case (owner acme)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('created event', function () {",
+                  "  pm.expect(body.data.events[0].type).to.eql('created');",
+                  "});",
+                  "pm.collectionVariables.set('caseId', body.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Tenant", "value": "acme" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"New laptop request\",\n  \"description\": \"Need a laptop\",\n  \"priority\": \"high\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/cases",
+            "description": "QA-2-001."
+          }
+        },
+        {
+          "name": "GET Cases (acme)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('no globex titles', function () {",
+                  "  const titles = pm.response.json().data.map((c) => c.title);",
+                  "  pm.expect(titles).to.not.include('Warehouse scanner offline');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "acme" }
+            ],
+            "url": "{{baseUrl}}/api/v1/cases",
+            "description": "QA-2-002 / QA-2-010."
+          }
+        },
+        {
+          "name": "GET Cases filter status=open",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('all open', function () {",
+                  "  pm.response.json().data.forEach((c) => pm.expect(c.status).to.eql('open'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "acme" }
+            ],
+            "url": "{{baseUrl}}/api/v1/cases?status=open",
+            "description": "QA-2-008."
+          }
+        },
+        {
+          "name": "GET Cases search q + priority + sort",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('matches search', function () {",
+                  "  const titles = pm.response.json().data.map((c) => c.title.toLowerCase());",
+                  "  pm.expect(titles.some((t) => t.includes('billing') || t.includes('portal'))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "acme" }
+            ],
+            "url": "{{baseUrl}}/api/v1/cases?q=billing&priority=medium,high&status=open,in_progress&sort=title",
+            "description": "QA-2-014 search + multi IN filters + sort."
+          }
+        },
+        {
+          "name": "GET Members (acme)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const agent = pm.response.json().data.find((m) => m.role === 'agent' && m.display_name === 'Acme Agent');",
+                  "if (agent) { pm.collectionVariables.set('agentAcmeUserId', agent.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "acme" }
+            ],
+            "url": "{{baseUrl}}/api/v1/tenant/members",
+            "description": "Setea agentAcmeUserId para Impersonate."
+          }
+        },
+        {
+          "name": "GET Members role=agent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('only agents', function () {",
+                  "  pm.response.json().data.forEach((m) => pm.expect(m.role).to.eql('agent'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "acme" }
+            ],
+            "url": "{{baseUrl}}/api/v1/tenant/members?role=agent,owner&sort=display_name",
+            "description": "QA-2-016 members multi role IN + sort."
+          }
+        },
+        {
+          "name": "POST Case event (status → in_progress)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('status in_progress', function () { pm.expect(pm.response.json().data.status).to.eql('in_progress'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Tenant", "value": "acme" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"status_changed\",\n  \"to_value\": \"in_progress\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/cases/{{caseId}}/events",
+            "description": "QA-2-003."
+          }
+        },
+        {
+          "name": "POST Case event (comment)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Tenant", "value": "acme" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"comment\",\n  \"body\": \"Working on it\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/cases/{{caseId}}/events",
+            "description": "QA-2-004."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Session",
+      "item": [
+        {
+          "name": "POST Logout (token spike)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const token = pm.collectionVariables.get('spikeToken');",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.get('baseUrl') + '/api/v1/me',",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json', Authorization: 'Bearer ' + token }",
+                  "}, function (err, res) {",
+                  "  pm.test('token previo 401', function () { pm.expect(res.code).to.eql(401); });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{spikeToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "description": "QA-1-009. Invalida spikeToken. Correr después de Smoke."
+          }
+        },
+        {
+          "name": "POST Login (rate limit → 429)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const url = pm.variables.get('baseUrl') + '/api/v1/auth/login';",
+                  "const req = {",
+                  "  url: url,",
+                  "  method: 'POST',",
+                  "  header: { Accept: 'application/json', 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: 'rate@tenantforge.test', password: 'wrong-password' }) }",
+                  "};",
+                  "function next(n, code) {",
+                  "  if (n > 6) {",
+                  "    pm.test('6º intento 429', function () { pm.expect(code).to.eql(429); });",
+                  "    return;",
+                  "  }",
+                  "  pm.sendRequest(req, function (err, res) { next(n + 1, res.code); });",
+                  "}",
+                  "next(2, pm.response.code);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"rate@tenantforge.test\",\n  \"password\": \"wrong-password\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "QA-1-027. Último de la colección: bloquea esta IP un minuto. El test cuenta 6 intentos y exige 429."
+          }
+        }
+      ]
+    }
+  ]
+}

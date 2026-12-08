@@ -1,0 +1,415 @@
+openapi: 3.0.3
+info:
+  title: TenantForge API
+  version: 0.2.0
+  description: Auth, tenancy, cases, RBAC, and platform impersonation.
+servers:
+  - url: http://localhost:8000/api/v1
+paths:
+  /health:
+    get:
+      summary: Postgres + Redis check
+      operationId: getHealth
+      responses:
+        "200":
+          description: All checks ok
+        "503":
+          description: Degraded
+  /auth/login:
+    post:
+      summary: Login. tid is set only when the user has one active membership.
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Access token, tid, memberships
+        "401":
+          description: Invalid credentials
+        "422":
+          description: Validation error
+        "429":
+          description: Rate limited
+  /auth/logout:
+    post:
+      summary: Blacklist the current JWT
+      operationId: logout
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Logged out
+        "401":
+          description: Missing or blacklisted token
+  /me:
+    get:
+      summary: Current user, memberships, and tenant profile when tid is set
+      operationId: me
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Profile
+        "401":
+          description: Unauthenticated
+  /tenants/switch:
+    post:
+      summary: Issue a new JWT with tid set to slug
+      operationId: switchTenant
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug]
+              properties:
+                slug:
+                  type: string
+      responses:
+        "200":
+          description: New access token
+        "403":
+          description: No membership or tenant not ready
+  /platform/tenants:
+    get:
+      summary: List tenants
+      operationId: listTenants
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+          description: Search slug and name (ilike)
+        - in: query
+          name: status
+          schema: { type: string }
+          description: "IN filter. CSV or repeated: ready,suspended"
+        - in: query
+          name: sort
+          schema: { type: string }
+          description: "slug|-slug|name|-name|status|-status|created_at|-created_at (default slug)"
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1 }
+        - in: query
+          name: per_page
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated tenant list with data + meta
+        "403":
+          description: Not a platform admin
+        "422":
+          description: Invalid filter or sort
+    post:
+      summary: Create a tenant and queue provisioning
+      operationId: createTenant
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug, owner_email]
+              properties:
+                name:
+                  type: string
+                slug:
+                  type: string
+                owner_email:
+                  type: string
+                  format: email
+      responses:
+        "202":
+          description: Accepted, status provisioning until the worker finishes
+        "403":
+          description: Not a platform admin
+        "422":
+          description: Invalid or duplicate slug
+  /platform/tenants/{tenant}/retry-provision:
+    post:
+      summary: Re-queue provisioning when status is failed
+      operationId: retryProvision
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: tenant
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Accepted
+        "422":
+          description: Tenant is not failed
+  /platform/tenants/{tenant}/suspend:
+    post:
+      summary: Mark tenant suspended
+      operationId: suspendTenant
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: tenant
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Suspended
+        "422":
+          description: Invalid status for suspend
+  /platform/tenants/{tenant}/activate:
+    post:
+      summary: Reactivate a suspended tenant (ready if schema exists, else re-provision)
+      operationId: activateTenant
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: tenant
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Activated to ready
+        "202":
+          description: Re-provisioning started
+        "422":
+          description: Tenant is not suspended
+  /platform/tenants/{tenant}/members:
+    get:
+      summary: List active memberships for impersonation picker
+      operationId: listPlatformTenantMembers
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: tenant
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Members with user id, email, name, role
+  /smoke:
+    get:
+      summary: Tenant-scoped canary. Requires Bearer tid matching X-Tenant and a ready membership.
+      operationId: smoke
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: X-Tenant
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Smoke ok
+        "401":
+          description: Missing or invalid JWT
+        "403":
+          description: Mismatch, missing context, or tenant not ready
+  /cases:
+    get:
+      summary: List cases in the current tenant
+      operationId: listCases
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: X-Tenant
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: q
+          schema: { type: string }
+          description: Search title and description (ilike)
+        - in: query
+          name: status
+          schema: { type: string }
+          description: "IN filter. CSV or repeated: open,in_progress"
+        - in: query
+          name: priority
+          schema: { type: string }
+          description: "IN filter. CSV or repeated: high,urgent"
+        - in: query
+          name: assignee_user_id
+          schema: { type: string }
+          description: "IN filter. UUIDs and/or unassigned (CSV or repeated)"
+        - in: query
+          name: sort
+          schema: { type: string }
+          description: "created_at|-created_at|title|-title|status|-status|priority|-priority (default -created_at)"
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1 }
+        - in: query
+          name: per_page
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated cases
+        "422":
+          description: Invalid filter or sort
+    post:
+      summary: Create a case
+      operationId: createCase
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: X-Tenant
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Created with timeline event
+  /cases/{id}:
+    get:
+      summary: Case detail with timeline
+      operationId: getCase
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Tenant
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Case
+        "404":
+          description: Not found in this tenant schema
+    patch:
+      summary: Update case fields or assignee
+      operationId: updateCase
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Tenant
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated
+        "403":
+          description: Missing permission (e.g. assign other user)
+  /cases/{id}/events:
+    post:
+      summary: Comment or status transition
+      operationId: createCaseEvent
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Tenant
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Case with new event
+        "422":
+          description: invalid_transition
+  /tenant/members:
+    get:
+      summary: Minimal member list for assign UI
+      operationId: listMembers
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: X-Tenant
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: q
+          schema: { type: string }
+          description: Search display_name and email
+        - in: query
+          name: role
+          schema: { type: string }
+          description: "IN filter. CSV or repeated: owner,agent"
+        - in: query
+          name: sort
+          schema: { type: string }
+          description: "display_name|-display_name|role|-role|email|-email (default display_name)"
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1 }
+        - in: query
+          name: per_page
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated members with data + meta
+        "422":
+          description: Invalid filter or sort
+  /platform/impersonate:
+    post:
+      summary: Start impersonation (platform admin)
+      operationId: startImpersonation
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Impersonation token with tid and imp_by
+        "403":
+          description: Forbidden
+  /platform/impersonate/stop:
+    post:
+      summary: Stop impersonation and blacklist the token
+      operationId: stopImpersonation
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Stopped
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
