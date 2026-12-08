@@ -1,5 +1,7 @@
 # TenantForge API
 
+> **Español:** [docs/es/README.es.md](docs/es/README.es.md)
+
 Multi-tenant support-desk API built as a portfolio piece: one Laravel app that isolates each customer in its own PostgreSQL schema, issues JWTs with an optional tenant claim, and exposes a cases domain plus a small platform-admin surface.
 
 Companion UI: [tenantforge-web](https://github.com/RenatoArenas/tenantforge-web).
@@ -10,7 +12,7 @@ Companion UI: [tenantforge-web](https://github.com/RenatoArenas/tenantforge-web)
 - **JWT auth** (`tid` claim when the user has a single ready membership). Tenant-scoped routes also require the `X-Tenant` header and refuse suspended / not-ready tenants.
 - **Cases API** — create/list/filter/sort, status transitions, comments, assignee rules, and a timeline of domain events (including title/description changes).
 - **Platform admin** — provision tenants asynchronously (queue worker), suspend/activate/retry, list members for impersonation, impersonate with an auditable reason.
-- **Contract + QA kit** — `openapi.yaml`, a living Postman collection under `qa/`, and PHPUnit feature tests for foundations and domain flows.
+- **Contract + QA kit** — `openapi.yaml`, a living **Postman** collection under `qa/`, and PHPUnit feature tests for foundations and domain flows.
 
 ## Stack
 
@@ -70,6 +72,19 @@ docker compose up -d --build
 docker compose logs -f api worker
 ```
 
+## Try it in Postman (recommended)
+
+Fastest way to exercise the HTTP contract without the UI:
+
+1. Open Postman and **Import**:
+   - [`qa/TenantForge.postman_collection.json`](qa/TenantForge.postman_collection.json) — living collection (Health, Auth, Tenant, Cases, Platform)
+   - [`qa/TenantForge.local.postman_environment.json`](qa/TenantForge.local.postman_environment.json) — local `baseUrl` + demo credentials
+2. Select the **TenantForge local** environment.
+3. Run **POST Login** (owner / platform / multi). Test scripts store `accessToken` and `tid`.
+4. Tenant-scoped requests already send `Authorization: Bearer {{accessToken}}` and `X-Tenant: {{tid}}`.
+
+Folder layout and conventions: [`qa/README.md`](qa/README.md). Keep extending this one collection — do not add per-phase Postman files.
+
 ## Pair with the web app
 
 1. Keep this API on `http://localhost:8000`.
@@ -108,13 +123,13 @@ docker-compose.yml   postgres + redis + api + worker
 
 Full detail: [`openapi.yaml`](openapi.yaml) and [`qa/TenantForge.postman_collection.json`](qa/TenantForge.postman_collection.json).
 
-## Tests & QA
+## Automated tests
 
 ```bash
 docker compose exec api php artisan test
 ```
 
-Manual / collection gates live under [`qa/`](qa/) (`PHASE-*.md`, Postman env `TenantForge.local.postman_environment.json`).
+Manual QA checklists live under [`qa/`](qa/) (`PHASE-*.md`). Prefer the Postman collection above for exploratory HTTP checks.
 
 ## Design choices worth knowing
 
